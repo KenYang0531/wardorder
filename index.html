@@ -226,6 +226,10 @@ body.kb-open .sheet-bd{padding-bottom:45vh}
 .cat{margin-bottom:8px}
 .cat-h{width:100%;display:flex;justify-content:space-between;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px 14px;font-weight:800;color:var(--ink)}
 .cat-h .cnt{color:var(--faint);font-weight:700;font-size:var(--fs-s)}
+.menu-search{flex:0 0 auto;background:var(--surface);border-bottom:1px solid var(--line);padding:10px 16px}
+.menu-search .searchbar{margin-bottom:0}
+.cat-h.static{cursor:default}
+.menu-hits{margin:0 0 8px}
 .cat-items{border:1px solid var(--line);border-top:none;border-radius:0 0 var(--radius-sm) var(--radius-sm);overflow:hidden;margin-top:-1px}
 .mi{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line);background:var(--surface);width:100%;border-left:none;border-right:none;border-top:none;text-align:left}
 .mi:last-child{border-bottom:none}
@@ -753,13 +757,32 @@ function openPeoplePicker(onClose){const o=getEditing();
 function openMenu(pid,onClose){const o=getEditing(),r=findRest(o.restaurantId);const p=o.participants.find(x=>x.id===pid);
   const{body,close}=sheet('為 '+p.name+' 點餐',onClose);
   r.menu.forEach((c,ci)=>{if(state.ui.openCats[r.id+ci]===undefined)state.ui.openCats[r.id+ci]=true;});
-  const draw=()=>{body.innerHTML=r.menu.map((c,ci)=>{const open=state.ui.openCats[r.id+ci]!==false;
-    return `<div class="cat"><button class="cat-h" data-cat="${ci}"><span>${esc(c.cat)}</span><span class="cnt">${open?'▾':'▸'} ${c.items.length}</span></button>
-      ${open?`<div class="cat-items">${c.items.map(it=>`<button class="mi" data-it="${it.id}"><span><span class="mn">${esc(it.n)}</span>${(it.groups||[]).length?'<span class="mo">可選配</span>':''}</span>
-        <span style="display:flex;align-items:center"><span class="mp tnum">${itemPriceText(it)}</span><span class="plus">＋</span></span></button>`).join('')}</div>`:''}</div>`;}).join('');
-    body.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{const k=r.id+b.getAttribute('data-cat');state.ui.openCats[k]=state.ui.openCats[k]===false?true:false;draw();});
+  // 菜單搜尋：固定在抽屜頂端（不隨清單捲動）；打字只重畫清單，不重畫輸入框
+  const bar=document.createElement('div');bar.className='menu-search';
+  bar.innerHTML=`<div class="searchbar"><input id="mq" type="search" placeholder="搜尋品項或分類…" autocomplete="off" enterkeyhint="search"><button class="sbtn" id="mqx" hidden>清除</button></div>`;
+  body.parentNode.insertBefore(bar,body);
+  const inp=bar.querySelector('#mq'),clr=bar.querySelector('#mqx');let query='';
+  const norm=x=>(x||'').toLowerCase().replace(/[\s（）()・·\-]/g,'');
+  const itemBtn=it=>`<button class="mi" data-it="${it.id}"><span><span class="mn">${esc(it.n)}</span>${(it.groups||[]).length?'<span class="mo">可選配</span>':''}</span>
+        <span style="display:flex;align-items:center"><span class="mp tnum">${itemPriceText(it)}</span><span class="plus">＋</span></span></button>`;
+  const draw=()=>{const kws=query.trim().split(/\s+/).map(norm).filter(Boolean);
+    if(kws.length){// 搜尋中：所有關鍵字都要出現在「分類＋品名」裡；分類自動展開
+      const hits=r.menu.map(c=>({c,items:c.items.filter(it=>{const t=norm(c.cat+' '+it.n);return kws.every(k=>t.includes(k));})})).filter(x=>x.items.length);
+      const n=hits.reduce((a,x)=>a+x.items.length,0);
+      body.innerHTML=n?`<p class="sub menu-hits">找到 ${n} 項</p>`+hits.map(({c,items})=>`<div class="cat"><div class="cat-h static"><span>${esc(c.cat)}</span><span class="cnt">${items.length}</span></div>
+        <div class="cat-items">${items.map(itemBtn).join('')}</div></div>`).join('')
+        :`<div class="empty">找不到符合「${esc(query.trim())}」的品項</div>`;
+    }else{
+      body.innerHTML=r.menu.map((c,ci)=>{const open=state.ui.openCats[r.id+ci]!==false;
+        return `<div class="cat"><button class="cat-h" data-cat="${ci}"><span>${esc(c.cat)}</span><span class="cnt">${open?'▾':'▸'} ${c.items.length}</span></button>
+        ${open?`<div class="cat-items">${c.items.map(itemBtn).join('')}</div>`:''}</div>`;}).join('');
+      body.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{const k=r.id+b.getAttribute('data-cat');state.ui.openCats[k]=state.ui.openCats[k]===false?true:false;draw();});
+    }
     body.querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>openItem(pid,r._index[b.getAttribute('data-it')],null,close,onClose));
-  };draw();
+  };
+  inp.oninput=()=>{query=inp.value;clr.hidden=!query;body.scrollTop=0;draw();};
+  clr.onclick=()=>{inp.value='';query='';clr.hidden=true;draw();};
+  draw();
 }
 /* ---------- 單品客製 ---------- */
 function openItem(pid,item,editLine,closeMenu,afterOrder){const o=getEditing();
