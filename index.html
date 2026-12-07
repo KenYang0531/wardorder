@@ -129,6 +129,7 @@ body.kb-open .sheet-bd{padding-bottom:45vh}
 .r-card .meta b{color:var(--ink);font-weight:700}
 .favpill{position:absolute;top:14px;right:14px;background:var(--primary-soft);color:var(--primary-deep);font-size:var(--fs-s);font-weight:700;padding:4px 10px;border-radius:20px}
 .r-card.sel{border:2px solid var(--primary);background:var(--primary-soft);padding:14px 15px}
+.r-unit{display:inline-block;font-size:var(--fs-s);font-weight:800;color:var(--primary-deep);background:var(--surface);border:1px solid var(--primary);padding:1px 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
 .r-sel{display:inline-block;font-size:var(--fs-s);font-weight:800;color:var(--on-primary);background:var(--primary);padding:2px 8px;border-radius:6px;margin-left:8px;vertical-align:2px}
 
 /* Order screen */
@@ -396,9 +397,9 @@ const TABLES={
     fromRow:r=>({id:safeId(r.id),name:String(r.name||''),bringOwn:!!r.bring_own,favorites:(r.favorites||[]).map(safeId)})},
   restaurants:{list:()=>state.restaurants,
     toRow:(r,i)=>({id:r.id,name:r.name,phone:r.phone||'',address:r.address||'',open_time:r.open,close_time:r.close,
-      hours_note:r.hoursNote||null,min_order:r.minOrder,note:r.note||'',menu:r.menu,open_days:normDays(r.openDays),sort:i+1}),
+      hours_note:r.hoursNote||null,min_order:r.minOrder,note:r.note||'',menu:r.menu,open_days:normDays(r.openDays),deliver_to_unit:!!r.deliverToUnit,sort:i+1}),
     fromRow:r=>{const o={id:safeId(r.id),name:String(r.name||''),phone:r.phone||'',address:r.address||'',open:r.open_time,close:r.close_time,
-      minOrder:r.min_order||{type:'amount',value:0},note:r.note||'',menu:r.menu||[],openDays:normDays(r.open_days)};if(r.hours_note)o.hoursNote=r.hours_note;return o;}},
+      minOrder:r.min_order||{type:'amount',value:0},note:r.note||'',menu:r.menu||[],openDays:normDays(r.open_days),deliverToUnit:!!r.deliver_to_unit};if(r.hours_note)o.hoursNote=r.hours_note;return o;}},
   orders:{list:()=>state.orders,
     toRow:o=>({id:o.id,status:o.status,archived_at:toISO(o.archivedAt),meal:o.meal||null,order_date:o.date||todayISO(),
       restaurant_id:o.restaurantId||null,step:o.step,reached:o.reached||[],participants:o.participants||[],items:o.items||{},pay:o.pay||{},
@@ -689,7 +690,7 @@ function renderRestaurant(w){const o=getEditing(),t=mealTime(o.meal);
   const card=r=>{const fc=favCount(r);const mo=r.minOrder.type==='amount'?`滿 ${fmt(r.minOrder.value)}`:`${esc(r.minOrder.value)} ${esc(r.minOrder.unit||'')}以上`;
       const sel=o.restaurantId===r.id;
       return `<button class="r-card ${sel?'sel':''}" data-r="${r.id}">${fc?`<span class="favpill">♥ ${fc} 位喜愛</span>`:''}
-        <div class="rn">${esc(r.name)}${sel?'<span class="r-sel">✓ 目前選擇</span>':''}</div>
+        <div class="rn">${esc(r.name)}${sel?'<span class="r-sel">✓ 目前選擇</span>':''}${r.deliverToUnit?'<span class="r-unit">✓ 送至單位</span>':''}</div>
         <div class="meta">營業 ${esc(r.open)}–${esc(r.close)}${closedDaysText(r)?` <span style="color:var(--muted)">・${closedDaysText(r)}</span>`:''}${r.hoursNote?` <span style="color:var(--warn)">・${esc(r.hoursNote)}</span>`:''}<br>
         外送門檻 <b>${mo}</b> · 電話 ${esc(r.phone)}</div></button>`;};
   w.innerHTML=`<div class="h1">選擇餐廳</div>
@@ -898,6 +899,7 @@ function editRestaurant(rid,after){const r=findRest(rid);const{body,footer,close
       <input class="fi" data-f="moval" type="number" value="${r.minOrder.value}" style="width:90px">
       ${r.minOrder.type==='count'?`<input class="fi" data-f="mounit" value="${esc(r.minOrder.unit||'份')}" style="width:70px" placeholder="單位">`:''}</div>
     <div class="lbl2">備註（可空）</div><input class="fi" data-f="note" value="${esc(r.note||'')}">
+    <div class="lbl2">外送範圍</div><button class="opt-b ${r.deliverToUnit?'on':''}" id="dtu">${r.deliverToUnit?'✓ ':''}送至單位</button>
     <div class="lbl2" style="margin-top:18px">菜單</div>
     ${r.menu.map((c,ci)=>`<div class="adm-cat"><div style="display:flex;gap:6px;align-items:center">
         <input class="ni" data-cat="${ci}" value="${esc(c.cat)}" style="flex:1;padding:8px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);font-weight:700">
@@ -908,6 +910,7 @@ function editRestaurant(rid,after){const r=findRest(rid);const{body,footer,close
         <button class="mini-del" data-delit="${ci}|${ii}">✕</button></div>`).join('')}
       <button class="sbtn" data-additem="${ci}" style="width:100%;margin-top:8px;padding:9px">＋ 品項</button></div>`).join('')}
     <button class="sbtn" id="addcat" style="width:100%;padding:11px">＋ 新增分類</button>`;
+    body.querySelector('#dtu').onclick=()=>{r.deliverToUnit=!r.deliverToUnit;save();draw();};
     body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const d=+b.getAttribute('data-day');let days=normDays(r.openDays);
       if(days.includes(d)){if(days.length===1){toast('至少要保留一天營業');return;}days=days.filter(x=>x!==d);}else days.push(d);
       r.openDays=normDays(days);save();draw();});
