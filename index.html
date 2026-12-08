@@ -158,7 +158,8 @@ body.kb-open .sheet-bd{padding-bottom:45vh}
 .ps{color:var(--muted);font-size:var(--fs-s);font-weight:700}
 .li{display:flex;gap:10px;padding:10px 14px 10px 51px;border-top:1px solid var(--line)}
 .person-head+.li{border-top:none}
-.li .li-main{flex:1;min-width:0}.li .li-name{font-weight:500}
+.li .li-main{flex:1;min-width:0;cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}.li .li-main:active{background:var(--surface-2)}
+.li .li-edit{margin-left:8px;font-size:var(--fs-s);font-weight:600;color:var(--primary-deep);white-space:nowrap}.li .li-name{font-weight:500}
 .li .li-price{color:var(--muted)}
 .no-items{padding:10px 14px 10px 51px;color:var(--faint);font-size:var(--fs-m)}
 .li .li-opt{color:var(--muted);font-size:var(--fs-s);margin-top:2px;line-height:1.5}
@@ -723,7 +724,7 @@ function renderOrder(w){const o=getEditing(),r=findRest(o.restaurantId),ms=minSt
             <button class="ph-btn ${p.noOrder?'on':''}" data-no="${p.id}">${p.noOrder?'改為訂餐':'不訂餐'}</button>
             <button class="ph-x" data-rm="${p.id}">✕</button></div></div>
         ${p.noOrder?'':`${items.length?'':'<div class="no-items">尚未點餐</div>'}
-        ${items.map(l=>`<div class="li"><div class="li-main"><div class="li-name">${esc(l.name)}${l.qty>1?' ×'+l.qty:''}</div>
+        ${items.map(l=>`<div class="li"><div class="li-main" data-edit-li="${p.id}|${l.uid}" role="button"><div class="li-name">${esc(l.name)}${l.qty>1?' ×'+l.qty:''}<span class="li-edit">修改</span></div>
           ${l.opt?`<div class="li-opt">${esc(l.opt)}</div>`:''}${l.note?`<div class="li-note">備註 ${esc(l.note)}</div>`:''}</div>
           <div class="li-price tnum">${fmt(l.total)}</div><button class="li-del" data-del="${p.id}|${l.uid}">✕</button></div>`).join('')}
         <button class="addbtn" data-add="${p.id}">＋ 新增餐點</button>`}
@@ -731,6 +732,11 @@ function renderOrder(w){const o=getEditing(),r=findRest(o.restaurantId),ms=minSt
   $('#chgR').onclick=()=>{if(hasItems(o))askConfirm('換餐廳會清除目前所有點餐內容，確定要換嗎？',()=>{clearOrderItems(o);save();goStep('restaurant');});else goStep('restaurant');};
   $('#addPpl').onclick=()=>openPeoplePicker(()=>renderOrder(w));
   w.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openMenu(b.getAttribute('data-add'),()=>renderOrder(w)));
+  // 點已點的餐點 → 開啟同一個客製畫面修改（數量、選項、備註）
+  w.querySelectorAll('[data-edit-li]').forEach(el=>el.onclick=()=>{const[pid,lid]=el.getAttribute('data-edit-li').split('|');
+    const line=(o.items[pid]||[]).find(l=>l.uid===lid);if(!line)return;const item=r._index&&r._index[line.itemId];
+    if(!item){toast('這個餐點已不在目前的菜單上，請刪除後重新點');return;}
+    openItem(pid,item,line,null,()=>renderOrder(w));});
   w.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[pid,lid]=b.getAttribute('data-del').split('|');o.items[pid]=(o.items[pid]||[]).filter(l=>l.uid!==lid);save();renderOrder(w);});
   w.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{const p=o.participants.find(x=>x.id===b.getAttribute('data-no'));p.noOrder=!p.noOrder;save();renderOrder(w);});
   w.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const p=o.participants.find(x=>x.id===b.getAttribute('data-rm'));askConfirm('將 '+p.name+' 移出本次訂單？',()=>{removeParticipant(o,p.id);save();renderOrder(w);});});
@@ -788,8 +794,11 @@ function openMenu(pid,onClose){const o=getEditing(),r=findRest(o.restaurantId);c
 /* ---------- 單品客製 ---------- */
 function openItem(pid,item,editLine,closeMenu,afterOrder){const o=getEditing();
   const sel=editLine?clone(editLine.sel):{qty:1,single:{},multi:{},note:''};
+  // 修改舊餐點時，菜單若已調整，丟掉已不存在的選項索引，避免算錢出錯
+  (item.groups||[]).forEach(g=>{if(g.type==='single'&&sel.single[g.id]!=null&&!g.choices[sel.single[g.id]])delete sel.single[g.id];
+    if(g.type==='multi'&&sel.multi[g.id])for(const ci in sel.multi[g.id])if(!g.choices[ci])delete sel.multi[g.id][ci];});
   (item.groups||[]).forEach(g=>{if(g.type==='single'&&g.required&&sel.single[g.id]==null)sel.single[g.id]=0;});
-  const{body,footer,close}=sheet(item.n,null,true);
+  const{body,footer,close}=sheet((editLine?'修改：':'')+item.n,null,true);
   const draw=()=>{const gh=(item.groups||[]).map(g=>{
     if(g.type==='single'){return `<div class="grp"><div class="grp-t">${esc(g.name)}${g.required?'<span class="req">必選</span>':''}</div>
       <div class="opts">${g.choices.map((c,ci)=>`<button class="opt-b ${sel.single[g.id]===ci?'on':''}" data-sg="${g.id}|${ci}">${esc(c.n)}${choiceBadge(item,g,c)?`<span class="d">${choiceBadge(item,g,c)}</span>`:''}</button>`).join('')}</div></div>`;}
@@ -810,7 +819,7 @@ function openItem(pid,item,editLine,closeMenu,afterOrder){const o=getEditing();
     footer.querySelector('#addit').onclick=()=>{for(const g of(item.groups||[]))if(g.type==='single'&&g.required&&sel.single[g.id]==null){toast('請先選擇「'+g.name+'」');return;}
       const line={uid:editLine?editLine.uid:uid(),itemId:item.id,name:item.n,qty:sel.qty,sel:clone(sel),opt:optLabel(item,sel),note:sel.note.trim(),total:priceOf(item,sel).total};
       const arr=o.items[pid]=o.items[pid]||[];if(editLine){arr[arr.findIndex(l=>l.uid===editLine.uid)]=line;}else arr.push(line);
-      save();close();if(closeMenu)closeMenu();if(afterOrder)afterOrder();toast('已加入 '+item.n);};
+      save();close();if(closeMenu)closeMenu();if(afterOrder)afterOrder();toast((editLine?'已更新 ':'已加入 ')+item.n);};
   };draw();
 }
 
